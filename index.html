@@ -87,7 +87,7 @@ function render() {
             <input id="newList" placeholder="New list name">
             <button onclick="createList()">Create List</button>
 
-            <select id="listSelect"></select>
+            <select id="listSelect" onchange="renderWordList()"></select>
 
             <input id="eng" placeholder="English">
             <input id="rus" placeholder="Translation">
@@ -116,23 +116,36 @@ function render() {
 async function loadLists() {
     let { data } = await client.from("words").select("list_name");
 
-    let lists = [...new Set((data || []).map(x => x.list_name))];
+    let lists = [...new Set((data || [])
+        .map(x => x.list_name)
+        .filter(x => x && x !== "__init__")
+    )];
 
     document.querySelectorAll("select").forEach(sel => {
-        sel.innerHTML = lists.map(l => `<option>${l}</option>`).join("");
+        sel.innerHTML =
+            `<option value="">Select list</option>` +
+            lists.map(l => `<option value="${l}">${l}</option>`).join("");
     });
 
     renderWordList();
 }
 
-function createList() {
+// ===== CREATE LIST =====
+
+async function createList() {
     let name = document.getElementById("newList").value;
     if (!name) return;
+
+    await client.from("words").insert([
+        { list_name: name, eng: "__init__", rus: "__init__" }
+    ]);
+
     alert("List created: " + name);
-    loadLists();
+
+    await loadLists();
 }
 
-// ===== ADD =====
+// ===== ADD WORD =====
 
 async function addWord() {
     let list = document.getElementById("listSelect").value;
@@ -146,7 +159,7 @@ async function addWord() {
     document.getElementById("eng").value = "";
     document.getElementById("rus").value = "";
 
-    loadLists();
+    renderWordList();
 }
 
 // ===== IMPORT TXT =====
@@ -159,6 +172,11 @@ function importTxt(event) {
         let lines = e.target.result.split("\n");
         let list = document.getElementById("listSelect").value;
 
+        if (!list) {
+            alert("Select list first");
+            return;
+        }
+
         for (let line of lines) {
             let [eng, rus] = line.trim().split(" ");
             if (!eng || !rus) continue;
@@ -167,7 +185,7 @@ function importTxt(event) {
         }
 
         alert("Imported!");
-        loadLists();
+        renderWordList();
     };
 
     reader.readAsText(file);
@@ -176,7 +194,10 @@ function importTxt(event) {
 // ===== WORD LIST =====
 
 async function renderWordList() {
-    let list = document.getElementById("listSelect")?.value;
+    let sel = document.getElementById("listSelect");
+    if (!sel) return;
+
+    let list = sel.value;
     if (!list) return;
 
     let { data } = await client
@@ -185,7 +206,10 @@ async function renderWordList() {
         .eq("list_name", list);
 
     document.getElementById("wordList").innerHTML =
-        (data || []).map(w => `${w.eng} — ${w.rus}`).join("<br>");
+        (data || [])
+        .filter(w => w.eng !== "__init__")
+        .map(w => `${w.eng} — ${w.rus}`)
+        .join("<br>");
 }
 
 // ===== PRACTICE =====
@@ -198,7 +222,7 @@ async function start() {
         .select("*")
         .eq("list_name", currentList);
 
-    words = data || [];
+    words = (data || []).filter(w => w.eng !== "__init__");
 
     if (words.length === 0) {
         alert("No words in this list");
@@ -247,7 +271,8 @@ function addLetter(letter, el) {
 
     userAnswer.push(letter);
     el.remove();
-    renderCard([...document.querySelectorAll('.letter')].map(e => e.textContent));
+
+    renderCard(currentWord.eng.split(""));
 }
 
 function removeLetter(index) {

@@ -29,6 +29,7 @@ input, select {
     margin: 5px;
     background: #ddd;
     border-radius: 8px;
+    cursor: pointer;
 }
 
 .slot {
@@ -63,11 +64,11 @@ input, select {
 
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
 
 <script>
-const supabase = supabase.createClient(
-  "https://supabase.com/dashboard/project/flgejieisqgzqcniftlb",
+const client = supabase.createClient(
+  "https://flgejieisqgzqcniftlb.supabase.co",
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZ2VqaWVpc3FnenFjbmlmdGxiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU5MDYzODgsImV4cCI6MjA5MTQ4MjM4OH0.zU4sR4pIRmz10C0-hEHwXc8ulBvxOgDV-uRX40kA6-g"
 );
 
@@ -86,8 +87,6 @@ function render() {
     if (mode === "add") {
         app.innerHTML = `
             <input id="listName" placeholder="New list name">
-            <button onclick="createList()">Create List</button>
-
             <select id="listSelect"></select>
 
             <input id="eng" placeholder="English">
@@ -114,9 +113,14 @@ function render() {
 // ===== LISTS =====
 
 async function loadLists() {
-    let { data } = await supabase.from("words").select("list_name");
+    let { data, error } = await client.from("words").select("list_name");
 
-    let lists = [...new Set(data.map(x => x.list_name))];
+    if (error) {
+        console.error(error);
+        return;
+    }
+
+    let lists = [...new Set((data || []).map(x => x.list_name))];
 
     document.querySelectorAll("select").forEach(sel => {
         sel.innerHTML = lists.map(l => `<option>${l}</option>`).join("");
@@ -127,10 +131,6 @@ async function loadLists() {
 
 // ===== ADD =====
 
-async function createList() {
-    alert("List created when first word is added");
-}
-
 async function addWord() {
     let list = document.getElementById("listSelect").value || document.getElementById("listName").value;
     let eng = document.getElementById("eng").value;
@@ -138,11 +138,17 @@ async function addWord() {
 
     if (!list || !eng || !rus) return;
 
-    await supabase.from("words").insert([{
+    let { error } = await client.from("words").insert([{
         list_name: list,
         eng,
         rus
     }]);
+
+    if (error) {
+        console.error(error);
+        alert("Error saving word");
+        return;
+    }
 
     document.getElementById("eng").value = "";
     document.getElementById("rus").value = "";
@@ -154,13 +160,18 @@ async function renderWordList() {
     let list = document.getElementById("listSelect")?.value;
     if (!list) return;
 
-    let { data } = await supabase
+    let { data, error } = await client
         .from("words")
         .select("*")
         .eq("list_name", list);
 
+    if (error) {
+        console.error(error);
+        return;
+    }
+
     document.getElementById("wordList").innerHTML =
-        data.map(w => `${w.eng} — ${w.rus}`).join("<br>");
+        (data || []).map(w => `${w.eng} — ${w.rus}`).join("<br>");
 }
 
 // ===== PRACTICE =====
@@ -168,22 +179,30 @@ async function renderWordList() {
 async function start() {
     currentList = document.getElementById("practiceList").value;
 
-    let { data } = await supabase
+    let { data, error } = await client
         .from("words")
         .select("*")
         .eq("list_name", currentList)
         .lte("due", new Date().toISOString());
 
-    words = data;
+    if (error) {
+        console.error(error);
+        return;
+    }
+
+    words = data || [];
+
+    if (words.length === 0) {
+        alert("No words to practice");
+        return;
+    }
 
     nextWord();
 }
 
 function pickWord() {
     let filtered = words.filter(w => w.id !== lastWordId);
-
     if (filtered.length === 0) filtered = words;
-
     return filtered[Math.floor(Math.random() * filtered.length)];
 }
 
@@ -235,7 +254,6 @@ function renderCard(letters) {
 
 function addLetter(letter, el) {
     if (userAnswer.length >= currentWord.eng.length) return;
-
     userAnswer.push(letter);
     el.remove();
     renderCard([...document.querySelectorAll('.letter')].map(e => e.textContent));
@@ -297,7 +315,7 @@ function schedule(card, rating) {
 async function rate(type) {
     let updated = schedule(currentWord, type);
 
-    await supabase
+    await client
         .from("words")
         .update({
             interval: updated.interval,

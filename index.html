@@ -369,37 +369,141 @@ let irregularState = [];
 let irregularReviewing = false;
 
 const irregularVerbs = [
-    ["be","was/were","been"],
-    ["begin","began","begun"],
-    ["break","broke","broken"],
-    ["bring","brought","brought"],
-    ["buy","bought","bought"],
-    ["choose","chose","chosen"],
-    ["come","came","come"],
-    ["do","did","done"],
-    ["drink","drank","drunk"],
-    ["eat","ate","eaten"],
-    ["go","went","gone"],
-    ["know","knew","known"],
-    ["make","made","made"],
-    ["see","saw","seen"],
-    ["take","took","taken"],
-    ["write","wrote","written"]
+["arise", "arose", "arisen"],
+["awake", "awoke", "awoken"],
+["be", "was/were", "been"],
+["bear", "bore", "born"],
+["beat", "beat", "beaten"],
+["become", "became", "become"],
+["begin", "began", "begun"],
+["bend", "bent", "bent"],
+["bet", "bet", "bet"],
+["bind", "bound", "bound"],
+["bite", "bit", "bitten"],
+["bleed", "bled", "bled"],
+["blow", "blew", "blown"],
+["break", "broke", "broken"],
+["breed", "bred", "bred"],
+["bring", "brought", "brought"],
+["build", "built", "built"],
+["burn", "burnt/burned", "burnt/burned"],
+["burst", "burst", "burst"],
+["buy", "bought", "bought"],
+["catch", "caught", "caught"],
+["choose", "chose", "chosen"],
+["cling", "clung", "clung"],
+["come", "came", "come"],
+["cost", "cost", "cost"],
+["creep", "crept", "crept"],
+["cut", "cut", "cut"],
+["deal", "dealt", "dealt"],
+["dig", "dug", "dug"],
+["do", "did", "done"],
+["draw", "drew", "drawn"],
+["dream", "dreamt/dreamed", "dreamt/dreamed"],
+["drink", "drank", "drunk"],
+["drive", "drove", "driven"],
+["eat", "ate", "eaten"],
+["fall", "fell", "fallen"],
+["feed", "fed", "fed"],
+["feel", "felt", "felt"],
+["fight", "fought", "fought"],
+["find", "found", "found"],
+["fly", "flew", "flown"],
+["forget", "forgot", "forgotten"],
+["forgive", "forgave", "forgiven"],
+["freeze", "froze", "frozen"],
+["get", "got", "got"],
+["give", "gave", "given"],
+["go", "went", "gone"],
+["grow", "grew", "grown"],
+["hang", "hung", "hung"],
+["have", "had", "had"],
+["hear", "heard", "heard"],
+["hide", "hid", "hidden"],
+["hit", "hit", "hit"],
+["hold", "held", "held"],
+["hurt", "hurt", "hurt"],
+["keep", "kept", "kept"],
+["kneel", "knelt", "knelt"],
+["know", "knew", "known"],
+["lay", "laid", "laid"],
+["lead", "led", "led"],
+["lean", "leant/leaned", "leant/leaned"],
+["learn", "learnt/learned", "learnt/learned"],
+["leave", "left", "left"],
+["lend", "lent", "lent"],
+["let", "let", "let"],
+["lie", "lay", "lain"],
+["light", "lit/lighted", "lit/lighted"],
+["lose", "lost", "lost"],
+["make", "made", "made"],
+["mean", "meant", "meant"],
+["meet", "met", "met"],
+["pay", "paid", "paid"],
+["put", "put", "put"],
+["read", "read", "read"],
+["ride", "rode", "ridden"],
+["ring", "rang", "rung"],
+["rise", "rose", "risen"],
+["run", "ran", "run"],
+["say", "said", "said"],
+["see", "saw", "seen"],
+["sell", "sold", "sold"],
+["send", "sent", "sent"],
+["set", "set", "set"],
+["shake", "shook", "shaken"],
+["shine", "shone", "shone"],
+["shoot", "shot", "shot"],
+["show", "showed", "shown"],
+["shut", "shut", "shut"],
+["sing", "sang", "sung"],
+["sink", "sank", "sunk"],
+["sit", "sat", "sat"],
+["sleep", "slept", "slept"],
+["slide", "slid", "slid"],
+["smell", "smelt/smelled", "smelt/smelled"],
+["speak", "spoke", "spoken"],
+["spell", "spelt/spelled", "spelt/spelled"],
+["spend", "spent", "spent"],
+["spill", "spilt/spilled", "spilt/spilled"],
+["split", "split", "split"],
+["spoil", "spoilt/spoiled", "spoilt/spoiled"],
+["spread", "spread", "spread"],
+["stand", "stood", "stood"],
+["steal", "stole", "stolen"],
+["stick", "stuck", "stuck"],
+["sting", "stung", "stung"],
+["strike", "struck", "struck"],
+["swear", "swore", "sworn"],
+["sweep", "swept", "swept"],
+["swim", "swam", "swum"],
+["take", "took", "taken"],
+["teach", "taught", "taught"],
+["tear", "tore", "torn"],
+["tell", "told", "told"],
+["think", "thought", "thought"],
+["throw", "threw", "thrown"],
+["understand", "understood", "understood"],
+["wake", "woke", "woken"],
+["wear", "wore", "worn"],
+["win", "won", "won"],
+["write", "wrote", "written"]
 ];
 
 function startIrregular() {
     nextIrregular();
 }
 
-function nextIrregular() {
+function nextIrregular(forceSame = false) {
+
     irregularReviewing = false;
 
-    irregularCurrent = irregularVerbs[
-        Math.floor(Math.random() * irregularVerbs.length)
-    ];
+    if (!forceSame) {
+        irregularCurrent = irregularVerbs[Math.floor(Math.random()*irregularVerbs.length)];
+    }
 
     irregularState = ["",""];
-
     renderIrregular();
 }
 
@@ -421,11 +525,30 @@ function renderIrregular() {
             ? `<button onclick="checkIrregular()">Check</button>`
             : `
                 <div>
-                    <div class="${wrong2 ? 'bad':'good'}">${irregularCurrent[1]}</div>
-                    <div class="${wrong3 ? 'bad':'good'}">${irregularCurrent[2]}</div>
+                    <div style="
+    background:${wrong2 ? '#ff4d4d' : '#2ecc71'};
+    color:white;
+    padding:6px;
+    margin:4px 0;
+    border-radius:14px;
+    font-weight:bold;
+">
+    ${irregularCurrent[1]}
+</div>
+
+<div style="
+    background:${wrong3 ? '#ff4d4d' : '#2ecc71'};
+    color:white;
+    padding:6px;
+    margin:4px 0;
+    border-radius:14px;
+    font-weight:bold;
+">
+    ${irregularCurrent[2]}
+</div>
                 </div>
 
-                <button onclick="nextIrregular()">Again</button>
+                <button onclick="nextIrregular(true)">Again</button>
                 <button onclick="nextIrregular()">Hard</button>
                 <button onclick="nextIrregular()">Good</button>
                 <button onclick="nextIrregular()">Easy</button>

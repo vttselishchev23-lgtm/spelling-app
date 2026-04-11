@@ -71,14 +71,16 @@ const client = supabase.createClient(
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZ2VqaWVpc3FnenFjbmlmdGxiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU5MDYzODgsImV4cCI6MjA5MTQ4MjM4OH0.zU4sR4pIRmz10C0-hEHwXc8ulBvxOgDV-uRX40kA6-g"
 );
 
+// ===== STATE =====
 let mode = "add";
-let currentList = "";
 let words = [];
+let currentList = "";
+
 let currentWord = null;
-let userAnswer = [];
+let slotsState = [];
+let availableLetters = [];
 
 // ===== UI =====
-
 function render() {
     let app = document.getElementById("app");
 
@@ -112,7 +114,6 @@ function render() {
 }
 
 // ===== LISTS =====
-
 async function loadLists() {
     let { data } = await client.from("words").select("list_name");
 
@@ -131,7 +132,6 @@ async function loadLists() {
 }
 
 // ===== CREATE LIST =====
-
 async function createList() {
     let name = document.getElementById("newList").value;
     if (!name) return;
@@ -140,13 +140,10 @@ async function createList() {
         { list_name: name, eng: "__init__", rus: "__init__" }
     ]);
 
-    alert("List created: " + name);
-
     await loadLists();
 }
 
 // ===== ADD WORD =====
-
 async function addWord() {
     let list = document.getElementById("listSelect").value;
     let eng = document.getElementById("eng").value;
@@ -163,7 +160,6 @@ async function addWord() {
 }
 
 // ===== IMPORT TXT =====
-
 function importTxt(event) {
     let file = event.target.files[0];
     let reader = new FileReader();
@@ -172,10 +168,7 @@ function importTxt(event) {
         let lines = e.target.result.split("\n");
         let list = document.getElementById("listSelect").value;
 
-        if (!list) {
-            alert("Select list first");
-            return;
-        }
+        if (!list) return alert("Select list first");
 
         for (let line of lines) {
             let [eng, rus] = line.trim().split(" ");
@@ -184,7 +177,6 @@ function importTxt(event) {
             await client.from("words").insert([{ list_name: list, eng, rus }]);
         }
 
-        alert("Imported!");
         renderWordList();
     };
 
@@ -192,7 +184,6 @@ function importTxt(event) {
 }
 
 // ===== WORD LIST =====
-
 async function renderWordList() {
     let sel = document.getElementById("listSelect");
     if (!sel) return;
@@ -208,12 +199,27 @@ async function renderWordList() {
     document.getElementById("wordList").innerHTML =
         (data || [])
         .filter(w => w.eng !== "__init__")
-        .map(w => `${w.eng} — ${w.rus}`)
+        .map(w =>
+            `${w.eng} — ${w.rus}
+            <button onclick="deleteWord('${w.eng}')">❌</button>`
+        )
         .join("<br>");
 }
 
-// ===== PRACTICE =====
+// ===== DELETE WORD =====
+async function deleteWord(eng) {
+    let list = document.getElementById("listSelect").value;
 
+    await client
+        .from("words")
+        .delete()
+        .eq("eng", eng)
+        .eq("list_name", list);
+
+    renderWordList();
+}
+
+// ===== PRACTICE =====
 async function start() {
     currentList = document.getElementById("practiceList").value;
 
@@ -224,17 +230,15 @@ async function start() {
 
     words = (data || []).filter(w => w.eng !== "__init__");
 
-    if (words.length === 0) {
-        alert("No words in this list");
-        return;
-    }
+    if (!words.length) return alert("No words");
 
     nextWord();
 }
 
 function nextWord() {
     currentWord = words[Math.floor(Math.random() * words.length)];
-    userAnswer = [];
+
+    slotsState = Array(currentWord.eng.length).fill(null);
 
     let letters = currentWord.eng.split("");
 
@@ -243,53 +247,71 @@ function nextWord() {
         letters.push(extra[Math.floor(Math.random() * extra.length)]);
     }
 
-    letters.sort(() => Math.random() - 0.5);
+    availableLetters = shuffle(letters);
 
-    renderCard(letters);
+    renderCard();
 }
 
-function renderCard(letters) {
-    let slots = currentWord.eng.split("").map((_, i) =>
-        `<div class="slot" onclick="removeLetter(${i})">${userAnswer[i] || ""}</div>`
+function shuffle(arr) {
+    return arr.sort(() => Math.random() - 0.5);
+}
+
+// ===== RENDER CARD =====
+function renderCard() {
+
+    let slots = slotsState.map((v, i) =>
+        `<div class="slot" onclick="removeLetter(${i})">${v || ""}</div>`
     ).join("");
 
-    let buttons = letters.map(l =>
-        `<span class="letter" onclick="addLetter('${l}', this)">${l}</span>`
+    let letters = availableLetters.map((l, i) =>
+        `<span class="letter" onclick="addLetter('${l}', ${i})">${l}</span>`
     ).join("");
 
     document.getElementById("card").innerHTML = `
         <h3>${currentWord.rus}</h3>
+
         <div>${slots}</div>
-        <div>${buttons}</div>
+        <div>${letters}</div>
+
         <button onclick="check()">Check</button>
+        <button onclick="nextWord()">Next</button>
+
         <p id="result"></p>
     `;
 }
 
-function addLetter(letter, el) {
-    if (userAnswer.length >= currentWord.eng.length) return;
+// ===== LETTER LOGIC =====
+function addLetter(letter, index) {
+    let slot = slotsState.findIndex(s => s === null);
+    if (slot === -1) return;
 
-    userAnswer.push(letter);
-    el.remove();
+    slotsState[slot] = letter;
+    availableLetters.splice(index, 1);
 
-    renderCard(currentWord.eng.split(""));
+    renderCard();
 }
 
 function removeLetter(index) {
-    userAnswer.splice(index, 1);
-    renderCard(currentWord.eng.split(""));
+    let letter = slotsState[index];
+    if (!letter) return;
+
+    slotsState[index] = null;
+    availableLetters.push(letter);
+
+    availableLetters = shuffle(availableLetters);
+
+    renderCard();
 }
 
+// ===== CHECK =====
 function check() {
-    let ans = userAnswer.join("");
+    let ans = slotsState.join("");
 
     if (ans === currentWord.eng) {
         document.getElementById("result").textContent = "Correct ✅";
     } else {
         document.getElementById("result").textContent =
             "Wrong ❌ → " + currentWord.eng;
-
-        setTimeout(() => nextWord(), 1200);
     }
 }
 

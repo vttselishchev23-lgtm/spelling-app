@@ -337,10 +337,25 @@ async function renderWordList() {
     let safe = (data || []).filter(w => w.eng && w.eng !== "__init__");
 
     document.getElementById("wordList").innerHTML =
-        safe.map(w =>
-            `${w.eng} — ${w.rus}
-            <button onclick="deleteWord('${w.eng}')">x</button>`
-        ).join("<br>");
+        safe.map(w => `
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;">
+        <span>${w.eng} — ${w.rus}</span>
+        <button
+            onclick="deleteWord('${w.eng}')"
+            style="
+                background:red;
+                color:white;
+                border:none;
+                border-radius:6px;
+                width:24px;
+                height:24px;
+                font-size:12px;
+                line-height:24px;
+                padding:0;
+            "
+        >×</button>
+    </div>
+`)join("<br>");
 }
 
 // ===== PRACTICE =====

@@ -1,144 +1,120 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Spelling Trainer</title>
-
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
-body {
-    font-family: -apple-system, BlinkMacSystemFont;
-    margin: 0;
-    background: #f5f5f7;
-    color: #111;
-}
-
-.header {
-    text-align: center;
-    padding: 15px;
-    font-weight: 600;
-    font-size: 20px;
-}
-
-.nav {
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    padding: 10px;
-}
+body { font-family: Arial; margin: 0; background: #f5f5f7; }
+.container { padding: 15px; }
 
 button {
-    padding: 12px;
+    padding: 10px;
+    margin: 5px;
+    border-radius: 10px;
     border: none;
-    border-radius: 12px;
     background: #007aff;
     color: white;
-    font-size: 16px;
-}
-
-.container {
-    padding: 20px;
-}
-
-.card {
-    background: white;
-    border-radius: 20px;
-    padding: 25px;
-    box-shadow: 0 5px 15px rgba(0,0,0,0.05);
-    margin-top: 20px;
-}
-
-.letters span {
-    display: inline-block;
-    padding: 12px;
-    margin: 6px;
-    background: #e5e5ea;
-    border-radius: 10px;
-    font-size: 18px;
-}
-
-.answer {
-    min-height: 40px;
-    font-size: 22px;
-    margin-bottom: 10px;
 }
 
 input, select {
     width: 100%;
-    padding: 12px;
+    padding: 10px;
     margin: 5px 0;
+}
+
+.letter {
+    display: inline-block;
+    padding: 10px;
+    margin: 5px;
+    background: #ddd;
+    border-radius: 8px;
+}
+
+.slot {
+    display: inline-block;
+    width: 30px;
+    height: 40px;
+    margin: 5px;
+    border-bottom: 2px solid gray;
+    text-align: center;
+    font-size: 20px;
+}
+
+.word-list {
+    background: white;
+    padding: 10px;
     border-radius: 10px;
-    border: 1px solid #ccc;
+    margin-top: 10px;
 }
 </style>
 </head>
 
 <body>
 
-<div class="header">Spelling Trainer</div>
-
-<div class="nav">
-    <button onclick="show('add')">Add</button>
-    <button onclick="show('practice')">Practice</button>
-</div>
-
 <div class="container">
 
-<!-- ADD -->
-<div id="add">
-    <input id="listName" placeholder="New list name">
-    <button onclick="createList()">Create List</button>
+<button onclick="mode='add'; render()">Add</button>
+<button onclick="mode='practice'; render()">Practice</button>
 
-    <select id="listSelect"></select>
-
-    <input id="eng" placeholder="English word">
-    <input id="rus" placeholder="Translation">
-    <button onclick="addWord()">Add Word</button>
-</div>
-
-<!-- PRACTICE -->
-<div id="practice" style="display:none;">
-    <select id="practiceList"></select>
-    <button onclick="start()">Start</button>
-
-    <div class="card" id="card" style="display:none;">
-        <h2 id="rusWord"></h2>
-
-        <div class="answer" id="answer"></div>
-
-        <div class="letters" id="letters"></div>
-
-        <button onclick="check()">Check</button>
-        <p id="result"></p>
-        <button onclick="next()">Next</button>
-    </div>
-</div>
+<div id="app"></div>
 
 </div>
 
 <script>
 let data = JSON.parse(localStorage.getItem("data")) || {};
-let currentList, currentWord;
+let mode = "add";
+
+let currentList = null;
+let words = [];
+let currentWord = null;
+let userAnswer = [];
 
 function save() {
     localStorage.setItem("data", JSON.stringify(data));
 }
 
-function show(mode) {
-    document.getElementById("add").style.display = mode === "add" ? "block" : "none";
-    document.getElementById("practice").style.display = mode === "practice" ? "block" : "none";
-    updateLists();
+function render() {
+    let app = document.getElementById("app");
+
+    if (mode === "add") {
+        app.innerHTML = `
+            <input id="listName" placeholder="List name">
+            <button onclick="createList()">Create List</button>
+
+            <select id="listSelect"></select>
+
+            <input id="eng" placeholder="English">
+            <input id="rus" placeholder="Translation">
+            <button onclick="addWord()">Add</button>
+
+            <div id="wordList" class="word-list"></div>
+        `;
+
+        updateLists();
+        renderWordList();
+    }
+
+    if (mode === "practice") {
+        app.innerHTML = `
+            <select id="practiceList"></select>
+            <button onclick="start()">Start</button>
+
+            <div id="card"></div>
+        `;
+
+        updateLists();
+    }
 }
 
 function updateLists() {
-    ["listSelect", "practiceList"].forEach(id => {
-        let el = document.getElementById(id);
-        el.innerHTML = "";
-        Object.keys(data).forEach(name => {
+    let selects = document.querySelectorAll("select");
+
+    selects.forEach(sel => {
+        sel.innerHTML = "";
+        Object.keys(data).forEach(k => {
             let opt = document.createElement("option");
-            opt.value = name;
-            opt.textContent = name;
-            el.appendChild(opt);
+            opt.value = k;
+            opt.textContent = k;
+            sel.appendChild(opt);
         });
     });
 }
@@ -146,9 +122,10 @@ function updateLists() {
 function createList() {
     let name = document.getElementById("listName").value;
     if (!name) return;
+
     data[name] = [];
     save();
-    updateLists();
+    render();
 }
 
 function addWord() {
@@ -160,56 +137,122 @@ function addWord() {
 
     data[list].push({ eng, rus, weight: 1 });
     save();
+
+    // очистка полей
+    document.getElementById("eng").value = "";
+    document.getElementById("rus").value = "";
+
+    renderWordList();
+}
+
+function renderWordList() {
+    let list = document.getElementById("listSelect")?.value;
+    let container = document.getElementById("wordList");
+
+    if (!list || !container) return;
+
+    container.innerHTML = data[list]
+        .map(w => `${w.eng} — ${w.rus}`)
+        .join("<br>");
 }
 
 function start() {
-    let list = document.getElementById("practiceList").value;
-    currentList = data[list];
-    document.getElementById("card").style.display = "block";
-    next();
+    currentList = document.getElementById("practiceList").value;
+    words = data[currentList];
+    nextWord();
 }
 
-function next() {
+function pickWord() {
     let pool = [];
-    currentList.forEach(w => {
+
+    words.forEach(w => {
         for (let i = 0; i < w.weight; i++) pool.push(w);
     });
 
-    currentWord = pool[Math.floor(Math.random() * pool.length)];
+    return pool[Math.floor(Math.random() * pool.length)];
+}
 
-    document.getElementById("rusWord").textContent = currentWord.rus;
-    document.getElementById("answer").textContent = "";
-    document.getElementById("result").textContent = "";
+function nextWord(forceSame=false) {
+    if (!forceSame) {
+        let newWord;
+        do {
+            newWord = pickWord();
+        } while (newWord === currentWord && words.length > 1);
 
-    let letters = currentWord.eng.split("").sort(() => Math.random() - 0.5);
+        currentWord = newWord;
+    }
 
-    let container = document.getElementById("letters");
-    container.innerHTML = "";
+    userAnswer = [];
 
-    letters.forEach(l => {
-        let el = document.createElement("span");
-        el.textContent = l;
-        el.onclick = () => {
-            document.getElementById("answer").textContent += l;
-            el.remove();
-        };
-        container.appendChild(el);
-    });
+    let letters = currentWord.eng.split("");
+
+    // добавляем лишние буквы
+    let extra = "abcdefghijklmnopqrstuvwxyz";
+    for (let i = 0; i < 3; i++) {
+        letters.push(extra[Math.floor(Math.random() * extra.length)]);
+    }
+
+    letters.sort(() => Math.random() - 0.5);
+
+    renderCard(letters);
+}
+
+function renderCard(letters) {
+    let card = document.getElementById("card");
+
+    let slots = currentWord.eng.split("").map((_, i) =>
+        `<div class="slot" onclick="removeLetter(${i})">${userAnswer[i] || ""}</div>`
+    ).join("");
+
+    let letterButtons = letters.map(l =>
+        `<span class="letter" onclick="addLetter('${l}', this)">${l}</span>`
+    ).join("");
+
+    card.innerHTML = `
+        <h3>${currentWord.rus}</h3>
+        <div>${slots}</div>
+        <div>${letterButtons}</div>
+        <button onclick="check()">Check</button>
+        <p id="result"></p>
+        <button onclick="nextWord()">Next</button>
+    `;
+}
+
+function addLetter(letter, el) {
+    if (userAnswer.length >= currentWord.eng.length) return;
+
+    userAnswer.push(letter);
+    el.remove();
+    renderCard([...document.querySelectorAll('.letter')].map(e => e.textContent));
+}
+
+function removeLetter(index) {
+    if (!userAnswer[index]) return;
+
+    userAnswer.splice(index, 1);
+    nextWord(true); // перерисовать текущее слово
 }
 
 function check() {
-    let ans = document.getElementById("answer").textContent;
+    let ans = userAnswer.join("");
 
     if (ans === currentWord.eng) {
         document.getElementById("result").textContent = "Correct ✅";
         currentWord.weight = Math.max(1, currentWord.weight - 1);
     } else {
-        document.getElementById("result").textContent = "Wrong ❌ → " + currentWord.eng;
+        document.getElementById("result").textContent =
+            "Wrong ❌ → " + currentWord.eng;
+
         currentWord.weight += 2;
+
+        // сразу повторяем это же слово
+        setTimeout(() => nextWord(true), 1000);
     }
 
     save();
 }
+
+render();
 </script>
 
 </body>

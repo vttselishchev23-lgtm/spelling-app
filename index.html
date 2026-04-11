@@ -33,7 +33,9 @@ body {
     background: #007aff;
 }
 
-.container { padding: 8px; }
+.container {
+    padding: 8px;
+}
 
 input, select {
     width: 100%;
@@ -68,7 +70,10 @@ button {
     font-size: 16px;
 }
 
-.letter { background: #ddd; cursor: pointer; }
+.letter {
+    background: #ddd;
+    cursor: pointer;
+}
 
 .slot {
     width: 26px;
@@ -76,8 +81,15 @@ button {
     border-bottom: 2px solid gray;
 }
 
-.good { background: #d4ffd4; border: 2px solid green; }
-.bad { background: #ffd6d6; border: 2px solid red; }
+.good {
+    background: #d4ffd4;
+    border: 2px solid green;
+}
+
+.bad {
+    background: #ffd6d6;
+    border: 2px solid red;
+}
 
 .answer {
     display: inline-block;
@@ -88,6 +100,13 @@ button {
     border: 1px solid green;
     font-weight: bold;
     font-size: 14px;
+}
+
+.word-list {
+    background: white;
+    padding: 6px;
+    border-radius: 10px;
+    font-size: 12px;
 }
 </style>
 </head>
@@ -112,7 +131,6 @@ const client = supabase.createClient(
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZsZ2VqaWVpc3FnenFjbmlmdGxiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU5MDYzODgsImV4cCI6MjA5MTQ4MjM4OH0.zU4sR4pIRmz10C0-hEHwXc8ulBvxOgDV-uRX40kA6-g"
 );
 
-// ===================== WORDS / PRACTICE STATE =====================
 let mode = "words";
 let words = [];
 let currentWord = null;
@@ -123,9 +141,235 @@ let availableLetters = [];
 let reviewing = false;
 let failed = false;
 
-// ===================== IRREGULAR =====================
+// ===== MODE =====
+function setMode(m) {
+    mode = m;
+
+    document.getElementById("tabWords").classList.remove("active");
+    document.getElementById("tabPractice").classList.remove("active");
+    document.getElementById("tabIrregular")?.classList.remove("active");
+
+    document.getElementById(
+        m === "words" ? "tabWords" :
+        m === "practice" ? "tabPractice" : "tabIrregular"
+    ).classList.add("active");
+
+    render();
+}
+
+// ===== RENDER =====
+function render() {
+    const app = document.getElementById("app");
+
+    if (mode === "words") {
+        app.innerHTML = `
+            <input id="newList" placeholder="New list">
+            <button onclick="createList()">Create</button>
+
+            <select id="listSelect" onchange="renderWordList(); toggleDeleteList()"></select>
+
+            <input id="eng" placeholder="Word">
+            <input id="rus" placeholder="Translation">
+            <button onclick="addWord()">Add</button>
+
+            <input type="file" onchange="importTxt(event)">
+
+            <div id="wordList" class="word-list"></div>
+            <div id="deleteListContainer"></div>
+        `;
+
+        loadLists();
+    }
+
+    if (mode === "practice") {
+        app.innerHTML = `
+            <select id="practiceList"></select>
+            <button onclick="start()">Start</button>
+            <div id="card"></div>
+        `;
+
+        loadLists();
+    }
+    if (mode === "irregular") {
+        app.innerHTML = `
+            <div class="card">
+            <button onclick="startIrregular()">Start</button>
+            <div id="irregularCard"></div>
+       `;
+}
+}
+
+// ===== LISTS =====
+async function loadLists() {
+    let { data } = await client.from("words").select("list_name");
+
+    let lists = [...new Set((data || [])
+        .map(x => x.list_name)
+        .filter(Boolean)
+    )];
+
+    document.querySelectorAll("select").forEach(sel => {
+        sel.innerHTML =
+            `<option value="">Select list</option>` +
+            lists.map(l => `<option value="${l}">${l}</option>`).join("");
+    });
+
+    renderWordList();
+    toggleDeleteList();
+}
+
+// ===== CREATE LIST =====
+async function createList() {
+    let input = document.getElementById("newList");
+    let name = input.value;
+
+    if (!name) return;
+
+    await client.from("words").insert([
+        { list_name: name, eng: "__init__", rus: "__init__" }
+    ]);
+
+    input.value = ""; // 🔥 FIX
+
+    loadLists();
+}
+
+// ===== IMPORT TXT (FIXED) =====
+function importTxt(event) {
+    let file = event.target.files[0];
+    if (!file) return;
+
+    let reader = new FileReader();
+
+    reader.onload = async function(e) {
+        let text = e.target.result;
+        let lines = text.split("\n");
+
+        let list = document.getElementById("listSelect")?.value;
+        if (!list) {
+            alert("Select list first");
+            return;
+        }
+
+        for (let line of lines) {
+            let parts = line.trim().split(" ");
+
+            if (parts.length < 2) continue;
+
+            let eng = parts[0];
+            let rus = parts.slice(1).join(" ");
+
+            await client.from("words").insert([{ list_name: list, eng, rus }]);
+        }
+
+        renderWordList();
+        alert("Import done");
+    };
+
+    reader.readAsText(file);
+}
+
+// ===== DELETE LIST =====
+async function deleteList() {
+    let list = document.getElementById("listSelect")?.value;
+    if (!list) return;
+
+    await client.from("words")
+        .delete()
+        .eq("list_name", list);
+
+    render();
+}
+
+// ===== DELETE BUTTON =====
+function toggleDeleteList() {
+    let container = document.getElementById("deleteListContainer");
+    let sel = document.getElementById("listSelect");
+
+    if (!container || !sel || !sel.value) {
+        if (container) container.innerHTML = "";
+        return;
+    }
+
+    container.innerHTML = `
+        <button style="background:red" onclick="deleteList()">Delete list</button>
+    `;
+}
+
+// ===== WORDS =====
+async function addWord() {
+    let list = document.getElementById("listSelect")?.value;
+    let eng = document.getElementById("eng")?.value;
+    let rus = document.getElementById("rus")?.value;
+
+    if (!list || !eng || !rus) return;
+
+    await client.from("words").insert([{ list_name: list, eng, rus }]);
+
+    renderWordList();
+}
+
+// ===== DELETE WORD =====
+async function deleteWord(eng) {
+    let list = document.getElementById("listSelect")?.value;
+
+    await client.from("words")
+        .delete()
+        .eq("eng", eng)
+        .eq("list_name", list);
+
+    renderWordList();
+}
+
+// ===== WORD LIST =====
+async function renderWordList() {
+    let sel = document.getElementById("listSelect");
+    if (!sel) return;
+
+    let list = sel.value;
+    if (!list) return;
+
+    let { data } = await client
+        .from("words")
+        .select("*")
+        .eq("list_name", list);
+
+    let safe = (data || []).filter(w => w.eng && w.eng !== "__init__");
+
+    document.getElementById("wordList").innerHTML =
+        safe.map(w =>
+            `${w.eng} — ${w.rus}
+            <button onclick="deleteWord('${w.eng}')">x</button>`
+        ).join("<br>");
+}
+
+// ===== PRACTICE =====
+async function start() {
+    let list = document.getElementById("practiceList")?.value;
+    if (!list) return;
+
+    let { data } = await client
+        .from("words")
+        .select("*")
+        .eq("list_name", list);
+
+    words = (data || []).filter(w => w.eng && w.eng !== "__init__");
+
+    if (!words.length) {
+        alert("No words");
+        return;
+    }
+
+    nextWord();
+}
+
+// ===== IRREGULAR ====
+let irregularCurrent = null;
+let irregularState = [];
+let irregularReviewing = false;
+
 const irregularVerbs = [
-    ["be","was","been"],
+    ["be","was/were","been"],
     ["begin","began","begun"],
     ["break","broke","broken"],
     ["bring","brought","brought"],
@@ -143,184 +387,177 @@ const irregularVerbs = [
     ["write","wrote","written"]
 ];
 
-// ===================== MODE =====================
-function setMode(m) {
-    mode = m;
-
-    document.getElementById("tabWords").classList.remove("active");
-    document.getElementById("tabPractice").classList.remove("active");
-    document.getElementById("tabIrregular").classList.remove("active");
-
-    document.getElementById(
-        m === "words" ? "tabWords" :
-        m === "practice" ? "tabPractice" : "tabIrregular"
-    ).classList.add("active");
-
-    render();
-}
-
-// ===================== RENDER =====================
-function render() {
-    const app = document.getElementById("app");
-
-    if (mode === "words") {
-        app.innerHTML = `
-            <input id="newList" placeholder="New list">
-            <button onclick="createList()">Create List</button>
-
-            <select id="listSelect" onchange="renderWordList(); toggleDeleteList()"></select>
-
-            <input id="eng" placeholder="Word">
-            <input id="rus" placeholder="Translation">
-            <button onclick="addWord()">Add Word</button>
-
-            <input type="file" onchange="importTxt(event)">
-
-            <div id="wordList"></div>
-            <div id="deleteListContainer"></div>
-        `;
-        loadLists();
-    }
-
-    if (mode === "practice") {
-        app.innerHTML = `
-            <select id="practiceList"></select>
-            <button onclick="start()">Start</button>
-            <div id="card"></div>
-        `;
-        loadLists();
-    }
-
-    if (mode === "irregular") {
-        app.innerHTML = `
-            <button onclick="startIrregular()">Start</button>
-            <div id="card"></div>
-        `;
-    }
-}
-
-// ===================== IRREGULAR FIXED =====================
 function startIrregular() {
     nextIrregular();
 }
 
 function nextIrregular() {
-    reviewing = false;
-    failed = false;
+    irregularReviewing = false;
 
-    currentWord = irregularVerbs[Math.floor(Math.random()*irregularVerbs.length)];
-    slotsState = ["",""];
+    irregularCurrent = irregularVerbs[
+        Math.floor(Math.random() * irregularVerbs.length)
+    ];
+
+    irregularState = ["",""];
 
     renderIrregular();
 }
 
 function renderIrregular() {
-    let f1 = currentWord[0];
+    const el = document.getElementById("irregularCard");
+    if (!el) return;
 
-    let html;
+    let wrong2 = irregularReviewing && irregularState[0] !== irregularCurrent[1];
+    let wrong3 = irregularReviewing && irregularState[1] !== irregularCurrent[2];
 
-    if (!reviewing) {
-        html = `
-            <div class="card">
-                <h3>${f1}</h3>
+    el.innerHTML = `
+        <h3>${irregularCurrent[0]}</h3>
 
-                <input id="f2" placeholder="2nd form">
-                <input id="f3" placeholder="3rd form">
+        <input id="ir2" value="${irregularState[0]}" placeholder="2nd form">
+        <input id="ir3" value="${irregularState[1]}" placeholder="3rd form">
 
-                <button onclick="checkIrregular()">Check</button>
-            </div>
-        `;
-    } else {
-
-        let wrong2 = document.getElementById("f2").value !== currentWord[1];
-        let wrong3 = document.getElementById("f3").value !== currentWord[2];
-
-        html = `
-            <div class="card">
-                <h3>${f1}</h3>
-
-                <div class="${wrong2 ? 'bad':'good'}">${currentWord[1]}</div>
-                <div class="${wrong3 ? 'bad':'good'}">${currentWord[2]}</div>
+        ${
+            !irregularReviewing
+            ? `<button onclick="checkIrregular()">Check</button>`
+            : `
+                <div>
+                    <div class="${wrong2 ? 'bad':'good'}">${irregularCurrent[1]}</div>
+                    <div class="${wrong3 ? 'bad':'good'}">${irregularCurrent[2]}</div>
+                </div>
 
                 <button onclick="nextIrregular()">Again</button>
                 <button onclick="nextIrregular()">Hard</button>
                 <button onclick="nextIrregular()">Good</button>
                 <button onclick="nextIrregular()">Easy</button>
-            </div>
-        `;
-    }
-
-    document.getElementById("card").innerHTML = html;
+            `
+        }
+    `;
 }
 
 function checkIrregular() {
-    slotsState = [
-        document.getElementById("f2").value,
-        document.getElementById("f3").value
+    irregularState = [
+        document.getElementById("ir2").value,
+        document.getElementById("ir3").value
     ];
 
-    reviewing = true;
+    irregularReviewing = true;
     renderIrregular();
 }
 
-// ===================== SUPABASE WORDS (ORIGINAL LOGIC RESTORED) =====================
-async function loadLists(){
-    let { data } = await client.from("words").select("list_name");
+// ===== NEXT =====
+function nextWord() {
+    reviewing = false;
+    failed = false;
 
-    let lists = [...new Set((data||[]).map(x=>x.list_name).filter(Boolean))];
+    currentWord = words[Math.floor(Math.random() * words.length)];
 
-    document.querySelectorAll("select").forEach(sel=>{
-        sel.innerHTML =
-            `<option value="">Select list</option>` +
-            lists.map(l=>`<option>${l}</option>`).join("");
-    });
+    slotsState = Array(currentWord.eng.length).fill(null);
 
-    renderWordList();
-    toggleDeleteList();
+    let letters = currentWord.eng.split("");
+    let extra = "abcdefghijklmnopqrstuvwxyz";
+
+    for (let i = 0; i < 3; i++) {
+        letters.push(extra[Math.floor(Math.random() * extra.length)]);
+    }
+
+    availableLetters = letters.sort(() => Math.random() - 0.5);
+
+    renderCard();
 }
 
-async function createList(){
-    let name=document.getElementById("newList").value;
-    if(!name) return;
+// ===== CARD =====
+function renderCard() {
 
-    await client.from("words").insert([{list_name:name,eng:"__",rus:"__"}]);
-    document.getElementById("newList").value="";
-    loadLists();
+    let slots = slotsState.map((v, i) =>
+        `<div class="slot ${failed ? 'bad' : ''}" onclick="removeLetter(${i})">${v || ""}</div>`
+    ).join("");
+
+    let letters = availableLetters.map((l, i) =>
+        `<span class="letter" onclick="addLetter('${l}', ${i})">${l}</span>`
+    ).join("");
+
+    let buttons = "";
+
+    if (!reviewing) {
+        buttons = `<button onclick="check()">Check</button>`;
+    } else {
+        buttons = `
+            <div class="answer">✔ ${currentWord.eng}</div>
+
+            <button onclick="grade(0)">Again</button>
+            <button onclick="grade(1)">Hard</button>
+            <button onclick="grade(2)">Good</button>
+            <button onclick="grade(3)">Easy</button>
+        `;
+    }
+
+    document.getElementById("card").innerHTML = `
+        <div class="card">
+            <h3>${currentWord.rus}</h3>
+
+            <div>${slots}</div>
+            <div>${letters}</div>
+
+            ${buttons}
+        </div>
+    `;
 }
 
-async function addWord(){
-    let list=document.getElementById("listSelect").value;
-    let eng=document.getElementById("eng").value;
-    let rus=document.getElementById("rus").value;
+// ===== LETTERS =====
+function addLetter(letter, index) {
+    let slot = slotsState.findIndex(s => s === null);
+    if (slot === -1) return;
 
-    if(!list||!eng||!rus) return;
+    slotsState[slot] = letter;
+    availableLetters.splice(index, 1);
 
-    await client.from("words").insert([{list_name:list,eng,rus}]);
-    renderWordList();
+    renderCard();
 }
 
-async function renderWordList(){
-    let list=document.getElementById("listSelect")?.value;
-    if(!list) return;
+function removeLetter(index) {
+    let letter = slotsState[index];
+    if (!letter) return;
 
-    let { data } = await client.from("words").select("*").eq("list_name",list);
+    slotsState[index] = null;
+    availableLetters.push(letter);
 
-    document.getElementById("wordList").innerHTML =
-        (data||[]).filter(w=>w.eng!=="__")
-        .map(w=>`${w.eng} — ${w.rus}<br>`)
-        .join("");
+    renderCard();
 }
 
-// placeholders (as in original)
-function start(){}
-function nextWord(){}
-function addLetter(){}
-function removeLetter(){}
-function check(){}
-function grade(){}
-function importTxt(){}
-function deleteList(){}
-function toggleDeleteList(){}
+// ===== CHECK =====
+function check() {
+    let ans = slotsState.join("");
+
+    reviewing = true;
+    failed = ans !== currentWord.eng;
+
+    renderCard();
+}
+
+// ===== SRS =====
+function grade(q) {
+
+    if (q === 0) {
+        reviewing = false;
+        failed = false;
+
+        slotsState = Array(currentWord.eng.length).fill(null);
+
+        let letters = currentWord.eng.split("");
+        let extra = "abcdefghijklmnopqrstuvwxyz";
+
+        for (let i = 0; i < 3; i++) {
+            letters.push(extra[Math.floor(Math.random() * extra.length)]);
+        }
+
+        availableLetters = letters.sort(() => Math.random() - 0.5);
+
+        renderCard();
+        return;
+    }
+
+    nextWord();
+}
 
 render();
 </script>

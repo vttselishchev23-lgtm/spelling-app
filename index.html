@@ -203,10 +203,10 @@ function render() {
 async function loadLists() {
     let { data } = await client.from("words").select("list_name");
 
-    let lists = [...new Set((data || [])
-        .map(x => x.list_name)
-        .filter(Boolean)
-    )];
+let lists = [...new Set((data || [])
+    .map(x => x.list_name)
+    .filter(Boolean)
+)].sort((a, b) => a.localeCompare(b));
 
     document.querySelectorAll("select").forEach(sel => {
         sel.innerHTML =

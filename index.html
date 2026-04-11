@@ -83,6 +83,12 @@ input, select {
     background: #ffdddd;
     border: 2px solid red;
 }
+
+.word-list {
+    background: white;
+    padding: 10px;
+    border-radius: 10px;
+}
 </style>
 </head>
 
@@ -115,9 +121,8 @@ let availableLetters = [];
 
 let reviewing = false;
 let failed = false;
-let correctAnswerShown = false;
 
-// ===== TAB =====
+// ===== SWITCH MODE =====
 function setMode(m) {
     mode = m;
 
@@ -129,7 +134,7 @@ function setMode(m) {
     render();
 }
 
-// ===== UI =====
+// ===== RENDER =====
 function render() {
     const app = document.getElementById("app");
 
@@ -142,7 +147,7 @@ function render() {
 
             <select id="listSelect" onchange="renderWordList(); toggleDeleteList()"></select>
 
-            <input id="word" placeholder="Word">
+            <input id="eng" placeholder="Word">
             <input id="rus" placeholder="Translation">
             <button onclick="addWord()">Add Word</button>
 
@@ -170,13 +175,13 @@ function render() {
     }
 }
 
-// ===== LISTS =====
+// ===== LOAD LISTS (SAFE) =====
 async function loadLists() {
     let { data } = await client.from("words").select("list_name");
 
     let lists = [...new Set((data || [])
         .map(x => x.list_name)
-        .filter(x => x && x !== "__init__")
+        .filter(Boolean)
     )];
 
     document.querySelectorAll("select").forEach(sel => {
@@ -195,7 +200,7 @@ async function createList() {
     if (!name) return;
 
     await client.from("words").insert([
-        { list_name: name, word: "__init__", rus: "__init__" }
+        { list_name: name, eng: "__init__", rus: "__init__" }
     ]);
 
     loadLists();
@@ -203,23 +208,23 @@ async function createList() {
 
 // ===== DELETE LIST =====
 async function deleteList() {
-    let list = document.getElementById("listSelect").value;
+    let list = document.getElementById("listSelect")?.value;
     if (!list) return;
 
     await client.from("words")
         .delete()
         .eq("list_name", list);
 
-    render();
+    render(); // reset UI
 }
 
-// ===== SHOW DELETE BUTTON =====
+// ===== DELETE BUTTON SAFE =====
 function toggleDeleteList() {
-    let sel = document.getElementById("listSelect");
     let container = document.getElementById("deleteListContainer");
+    let sel = document.getElementById("listSelect");
 
-    if (!sel || !sel.value) {
-        container.innerHTML = "";
+    if (!container || !sel || !sel.value) {
+        if (container) container.innerHTML = "";
         return;
     }
 
@@ -232,28 +237,30 @@ function toggleDeleteList() {
 
 // ===== WORDS =====
 async function addWord() {
-    let list = document.getElementById("listSelect").value;
-    let word = document.getElementById("word").value;
-    let rus = document.getElementById("rus").value;
+    let list = document.getElementById("listSelect")?.value;
+    let eng = document.getElementById("eng")?.value;
+    let rus = document.getElementById("rus")?.value;
 
-    if (!list || !word || !rus) return;
+    if (!list || !eng || !rus) return;
 
-    await client.from("words").insert([{ list_name: list, word, rus }]);
+    await client.from("words").insert([{ list_name: list, eng, rus }]);
 
     renderWordList();
 }
 
-async function deleteWord(word) {
-    let list = document.getElementById("listSelect").value;
+// ===== DELETE WORD =====
+async function deleteWord(eng) {
+    let list = document.getElementById("listSelect")?.value;
 
     await client.from("words")
         .delete()
-        .eq("word", word)
+        .eq("eng", eng)
         .eq("list_name", list);
 
     renderWordList();
 }
 
+// ===== WORD LIST =====
 async function renderWordList() {
     let sel = document.getElementById("listSelect");
     if (!sel) return;
@@ -266,14 +273,13 @@ async function renderWordList() {
         .select("*")
         .eq("list_name", list);
 
+    let safe = (data || []).filter(w => w.eng && w.eng !== "__init__");
+
     document.getElementById("wordList").innerHTML =
-        (data || [])
-        .filter(w => w.word !== "__init__")
-        .map(w =>
-            `${w.word} — ${w.rus}
-            <button onclick="deleteWord('${w.word}')">❌</button>`
-        )
-        .join("<br>");
+        safe.map(w =>
+            `${w.eng} — ${w.rus}
+            <button onclick="deleteWord('${w.eng}')">❌</button>`
+        ).join("<br>");
 }
 
 // ===== IMPORT =====
@@ -283,13 +289,15 @@ function importTxt(event) {
 
     reader.onload = async function(e) {
         let lines = e.target.result.split("\n");
-        let list = document.getElementById("listSelect").value;
+        let list = document.getElementById("listSelect")?.value;
+
+        if (!list) return;
 
         for (let line of lines) {
-            let [word, rus] = line.trim().split(" ");
-            if (!word || !rus) continue;
+            let [eng, rus] = line.trim().split(" ");
+            if (!eng || !rus) continue;
 
-            await client.from("words").insert([{ list_name: list, word, rus }]);
+            await client.from("words").insert([{ list_name: list, eng, rus }]);
         }
 
         renderWordList();
@@ -300,14 +308,20 @@ function importTxt(event) {
 
 // ===== PRACTICE =====
 async function start() {
-    let list = document.getElementById("practiceList").value;
+    let list = document.getElementById("practiceList")?.value;
+    if (!list) return;
 
     let { data } = await client
         .from("words")
         .select("*")
         .eq("list_name", list);
 
-    words = (data || []).filter(w => w.word !== "__init__");
+    words = (data || []).filter(w => w.eng && w.eng !== "__init__");
+
+    if (!words.length) {
+        alert("No words in list");
+        return;
+    }
 
     nextWord();
 }
@@ -316,13 +330,12 @@ async function start() {
 function nextWord() {
     reviewing = false;
     failed = false;
-    correctAnswerShown = false;
 
     currentWord = words[Math.floor(Math.random() * words.length)];
 
-    slotsState = Array(currentWord.word.length).fill(null);
+    slotsState = Array(currentWord.eng.length).fill(null);
 
-    let letters = currentWord.word.split("");
+    let letters = currentWord.eng.split("");
     let extra = "abcdefghijklmnopqrstuvwxyz";
 
     for (let i = 0; i < 3; i++) {
@@ -337,16 +350,9 @@ function nextWord() {
 // ===== CARD =====
 function renderCard() {
 
-    let slots = slotsState.map((v, i) => {
-        let cls = "";
-
-        if (reviewing) {
-            if (failed) cls = "bad";
-            if (!failed && v) cls = "good";
-        }
-
-        return `<div class="slot ${cls}" onclick="removeLetter(${i})">${v || ""}</div>`;
-    }).join("");
+    let slots = slotsState.map((v, i) =>
+        `<div class="slot ${failed ? 'bad' : ''}" onclick="removeLetter(${i})">${v || ""}</div>`
+    ).join("");
 
     let letters = availableLetters.map((l, i) =>
         `<span class="letter" onclick="addLetter('${l}', ${i})">${l}</span>`
@@ -358,7 +364,7 @@ function renderCard() {
         buttons = `<button onclick="check()">Check</button>`;
     } else {
         buttons = `
-            <p><b>Correct:</b> <span class="good">${currentWord.word}</span></p>
+            <p><b>Correct:</b> <span class="good">${currentWord.eng}</span></p>
 
             <button onclick="grade(0)">Again</button>
             <button onclick="grade(1)">Hard</button>
@@ -405,19 +411,13 @@ function check() {
     let ans = slotsState.join("");
 
     reviewing = true;
-    failed = ans !== currentWord.word;
+    failed = ans !== currentWord.eng;
 
     renderCard();
 }
 
-// ===== ANKI GRADE =====
+// ===== SRS =====
 function grade(q) {
-    // simplified SRS
-    if (q === 0) currentWord.ease = Math.max(1.3, (currentWord.ease || 2.5) - 0.2);
-    if (q === 1) currentWord.interval = 1;
-    if (q === 2) currentWord.interval = (currentWord.interval || 1) * 2;
-    if (q === 3) currentWord.interval = (currentWord.interval || 1) * 3;
-
     nextWord();
 }
 

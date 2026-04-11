@@ -84,6 +84,11 @@ input, select {
     background: #ffdddd;
     border: 2px solid red;
 }
+
+.good {
+    background: #ddffdd;
+    border: 2px solid green;
+}
 </style>
 </head>
 
@@ -117,7 +122,7 @@ let availableLetters = [];
 let reviewing = false;
 let failed = false;
 
-// ===== UI =====
+// ===== UI SWITCH =====
 function setMode(m) {
     mode = m;
 
@@ -141,7 +146,7 @@ function render() {
             <input id="newList" placeholder="New list name">
             <button onclick="createList()">Create List</button>
 
-            <select id="listSelect" onchange="renderWordList()"></select>
+            <select id="listSelect" onchange="renderWordList(); toggleDeleteBtn()"></select>
 
             <input id="eng" placeholder="English">
             <input id="rus" placeholder="Translation">
@@ -151,7 +156,7 @@ function render() {
 
             <div id="wordList" class="word-list"></div>
 
-            <button onclick="deleteList()" style="background:red">❌ Delete List</button>
+            <div id="deleteListContainer"></div>
         `;
 
         loadLists();
@@ -187,6 +192,24 @@ async function loadLists() {
     });
 
     renderWordList();
+    toggleDeleteBtn();
+}
+
+// ===== DELETE LIST BUTTON CONTROL =====
+function toggleDeleteBtn() {
+    let sel = document.getElementById("listSelect");
+    let container = document.getElementById("deleteListContainer");
+
+    if (!sel || !sel.value) {
+        container.innerHTML = "";
+        return;
+    }
+
+    container.innerHTML = `
+        <button onclick="deleteList()" style="background:red">
+            ❌ Delete List
+        </button>
+    `;
 }
 
 // ===== CREATE LIST =====
@@ -201,7 +224,7 @@ async function createList() {
     loadLists();
 }
 
-// ===== DELETE LIST (FIXED) =====
+// ===== DELETE LIST =====
 async function deleteList() {
     let list = document.getElementById("listSelect").value;
     if (!list) return;
@@ -211,7 +234,8 @@ async function deleteList() {
         .delete()
         .eq("list_name", list);
 
-    await loadLists();
+    // RESET UI как "начало"
+    render();
 }
 
 // ===== WORDS =====
@@ -261,28 +285,6 @@ async function renderWordList() {
         .join("<br>");
 }
 
-// ===== IMPORT =====
-function importTxt(event) {
-    let file = event.target.files[0];
-    let reader = new FileReader();
-
-    reader.onload = async function(e) {
-        let lines = e.target.result.split("\n");
-        let list = document.getElementById("listSelect").value;
-
-        for (let line of lines) {
-            let [eng, rus] = line.trim().split(" ");
-            if (!eng || !rus) continue;
-
-            await client.from("words").insert([{ list_name: list, eng, rus }]);
-        }
-
-        renderWordList();
-    };
-
-    reader.readAsText(file);
-}
-
 // ===== PRACTICE =====
 async function start() {
     let list = document.getElementById("practiceList").value;
@@ -297,7 +299,7 @@ async function start() {
     nextWord();
 }
 
-// ===== NEXT WORD =====
+// ===== NEXT =====
 function nextWord() {
     reviewing = false;
     failed = false;
@@ -313,13 +315,9 @@ function nextWord() {
         letters.push(extra[Math.floor(Math.random() * extra.length)]);
     }
 
-    availableLetters = shuffle(letters);
+    availableLetters = letters.sort(() => Math.random() - 0.5);
 
     renderCard();
-}
-
-function shuffle(arr) {
-    return arr.sort(() => Math.random() - 0.5);
 }
 
 // ===== CARD =====
@@ -333,37 +331,30 @@ function renderCard() {
         `<span class="letter" onclick="addLetter('${l}', ${i})">${l}</span>`
     ).join("");
 
-    let buttons = "";
-
-    if (!reviewing) {
-        buttons = `<button onclick="check()">Check</button>`;
-    } else {
-        buttons = `
-            <button onclick="grade(0)">Again</button>
-            <button onclick="grade(1)">Hard</button>
-            <button onclick="grade(2)">Good</button>
-            <button onclick="grade(3)">Easy</button>
-        `;
-    }
+    let showAnswer = reviewing;
 
     document.getElementById("card").innerHTML = `
         <div class="card">
 
             <h3>${currentWord.rus}</h3>
 
-            ${failed ? `<p><b>Correct:</b> ${currentWord.eng}</p>` : ""}
+            ${showAnswer ? `
+                <p class="good"><b>Correct:</b> ${currentWord.eng}</p>
+            ` : ""}
 
             <div>${slots}</div>
             <div>${letters}</div>
 
-            ${buttons}
+            ${!reviewing ? `<button onclick="check()">Check</button>` : `
+                <button onclick="nextWord()">Next</button>
+            `}
 
             <p id="result"></p>
         </div>
     `;
 }
 
-// ===== LETTER LOGIC =====
+// ===== LETTERS =====
 function addLetter(letter, index) {
     let slot = slotsState.findIndex(s => s === null);
     if (slot === -1) return;
@@ -381,8 +372,6 @@ function removeLetter(index) {
     slotsState[index] = null;
     availableLetters.push(letter);
 
-    availableLetters = shuffle(availableLetters);
-
     renderCard();
 }
 
@@ -390,27 +379,10 @@ function removeLetter(index) {
 function check() {
     let ans = slotsState.join("");
 
-    if (ans === currentWord.eng) {
-        document.getElementById("result").textContent = "Correct ✅";
-        reviewing = true;
-    } else {
-        document.getElementById("result").textContent = "Wrong ❌";
-        failed = true;
-        reviewing = true;
-    }
+    reviewing = true;
+    failed = ans !== currentWord.eng;
 
     renderCard();
-}
-
-// ===== SRS =====
-function grade(q) {
-
-    if (q === 0) currentWord.ease = Math.max(1.3, (currentWord.ease || 2.5) - 0.2);
-    if (q === 1) currentWord.interval = 1;
-    if (q === 2) currentWord.interval = (currentWord.interval || 1) * 2;
-    if (q === 3) currentWord.interval = (currentWord.interval || 1) * 3;
-
-    nextWord();
 }
 
 render();

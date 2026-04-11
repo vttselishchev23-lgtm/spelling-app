@@ -79,6 +79,11 @@ input, select {
     padding: 10px;
     border-radius: 10px;
 }
+
+.bad {
+    background: #ffdddd;
+    border: 2px solid red;
+}
 </style>
 </head>
 
@@ -104,14 +109,15 @@ const client = supabase.createClient(
 // ===== STATE =====
 let mode = "words";
 let words = [];
-let currentList = "";
-
 let currentWord = null;
+
 let slotsState = [];
 let availableLetters = [];
-let reviewing = false;
 
-// ===== UI SWITCH =====
+let reviewing = false;
+let failed = false;
+
+// ===== UI =====
 function setMode(m) {
     mode = m;
 
@@ -144,6 +150,8 @@ function render() {
             <input type="file" onchange="importTxt(event)">
 
             <div id="wordList" class="word-list"></div>
+
+            <button onclick="deleteList()" style="background:red">❌ Delete List</button>
         `;
 
         loadLists();
@@ -187,13 +195,13 @@ async function createList() {
     if (!name) return;
 
     await client.from("words").insert([
-        { list_name: name, eng: "__init__", rus: "__init__", interval: 1, ease: 2.5 }
+        { list_name: name, eng: "__init__", rus: "__init__" }
     ]);
 
-    await loadLists();
+    loadLists();
 }
 
-// ===== DELETE LIST =====
+// ===== DELETE LIST (FIXED) =====
 async function deleteList() {
     let list = document.getElementById("listSelect").value;
     if (!list) return;
@@ -206,7 +214,7 @@ async function deleteList() {
     await loadLists();
 }
 
-// ===== ADD WORD =====
+// ===== WORDS =====
 async function addWord() {
     let list = document.getElementById("listSelect").value;
     let eng = document.getElementById("eng").value;
@@ -214,18 +222,11 @@ async function addWord() {
 
     if (!list || !eng || !rus) return;
 
-    await client.from("words").insert([{
-        list_name: list,
-        eng,
-        rus,
-        interval: 1,
-        ease: 2.5
-    }]);
+    await client.from("words").insert([{ list_name: list, eng, rus }]);
 
     renderWordList();
 }
 
-// ===== DELETE WORD =====
 async function deleteWord(eng) {
     let list = document.getElementById("listSelect").value;
 
@@ -238,7 +239,6 @@ async function deleteWord(eng) {
     renderWordList();
 }
 
-// ===== WORD LIST =====
 async function renderWordList() {
     let sel = document.getElementById("listSelect");
     if (!sel) return;
@@ -285,27 +285,14 @@ function importTxt(event) {
 
 // ===== PRACTICE =====
 async function start() {
-    currentList = document.getElementById("practiceList").value;
+    let list = document.getElementById("practiceList").value;
 
     let { data } = await client
         .from("words")
         .select("*")
-        .eq("list_name", currentList);
+        .eq("list_name", list);
 
     words = (data || []).filter(w => w.eng !== "__init__");
-
-    nextWord();
-}
-
-// ===== SRS =====
-function updateCard(q) {
-    let ef = currentWord.ease || 2.5;
-    let iv = currentWord.interval || 1;
-
-    if (q === 0) { currentWord.interval = 1; currentWord.ease = Math.max(1.3, ef - 0.2); }
-    if (q === 1) { currentWord.interval = iv * 2; }
-    if (q === 2) { currentWord.interval = Math.round(iv * ef); }
-    if (q === 3) { currentWord.interval = Math.round(iv * ef * 1.3); }
 
     nextWord();
 }
@@ -313,6 +300,7 @@ function updateCard(q) {
 // ===== NEXT WORD =====
 function nextWord() {
     reviewing = false;
+    failed = false;
 
     currentWord = words[Math.floor(Math.random() * words.length)];
 
@@ -334,32 +322,42 @@ function shuffle(arr) {
     return arr.sort(() => Math.random() - 0.5);
 }
 
-// ===== RENDER CARD =====
+// ===== CARD =====
 function renderCard() {
 
     let slots = slotsState.map((v, i) =>
-        `<div class="slot" onclick="removeLetter(${i})">${v || ""}</div>`
+        `<div class="slot ${failed ? 'bad' : ''}" onclick="removeLetter(${i})">${v || ""}</div>`
     ).join("");
 
     let letters = availableLetters.map((l, i) =>
         `<span class="letter" onclick="addLetter('${l}', ${i})">${l}</span>`
     ).join("");
 
-    let buttons = reviewing ? `
-        <button onclick="updateCard(0)">Again</button>
-        <button onclick="updateCard(1)">Hard</button>
-        <button onclick="updateCard(2)">Good</button>
-        <button onclick="updateCard(3)">Easy</button>
-    ` : `<button onclick="check()">Check</button>`;
+    let buttons = "";
+
+    if (!reviewing) {
+        buttons = `<button onclick="check()">Check</button>`;
+    } else {
+        buttons = `
+            <button onclick="grade(0)">Again</button>
+            <button onclick="grade(1)">Hard</button>
+            <button onclick="grade(2)">Good</button>
+            <button onclick="grade(3)">Easy</button>
+        `;
+    }
 
     document.getElementById("card").innerHTML = `
         <div class="card">
+
             <h3>${currentWord.rus}</h3>
+
+            ${failed ? `<p><b>Correct:</b> ${currentWord.eng}</p>` : ""}
 
             <div>${slots}</div>
             <div>${letters}</div>
 
             ${buttons}
+
             <p id="result"></p>
         </div>
     `;
@@ -392,12 +390,27 @@ function removeLetter(index) {
 function check() {
     let ans = slotsState.join("");
 
-    reviewing = true;
-
-    document.getElementById("result").textContent =
-        ans === currentWord.eng ? "Correct ✅" : "Wrong ❌";
+    if (ans === currentWord.eng) {
+        document.getElementById("result").textContent = "Correct ✅";
+        reviewing = true;
+    } else {
+        document.getElementById("result").textContent = "Wrong ❌";
+        failed = true;
+        reviewing = true;
+    }
 
     renderCard();
+}
+
+// ===== SRS =====
+function grade(q) {
+
+    if (q === 0) currentWord.ease = Math.max(1.3, (currentWord.ease || 2.5) - 0.2);
+    if (q === 1) currentWord.interval = 1;
+    if (q === 2) currentWord.interval = (currentWord.interval || 1) * 2;
+    if (q === 3) currentWord.interval = (currentWord.interval || 1) * 3;
+
+    nextWord();
 }
 
 render();
